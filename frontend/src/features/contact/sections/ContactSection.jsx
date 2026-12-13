@@ -126,8 +126,7 @@ const ContactSection = () => {
                     </span>
 
                     <p className="mt-1 font-manrope text-sm text-[#211B17]">
-                      12-7-133, A- Block, G-2, Road No. 6, Raghavendra Nagar,
-                      Habeeb Nagar, Kukatpally, Hyderabad, 500018.
+                      Shop No.3, 2nd Floor, H.No. 6-3-10, SMR Vinay Capitol, Beside Vimal Theatre, Balanagar, Hyderabad, Telangana- 500011
                     </p>
                   </div>
                 </div>

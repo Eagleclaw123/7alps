@@ -10,6 +10,7 @@ import MainHeroSection from "../sections/MainHeroSection";
 import OurFeaturedProducts from "../sections/OurFeaturedProducts";
 import QualityAssuranceSection from "../sections/QualityAssuranceSection";
 import Testimonials from "../sections/Testimonials";
+import TrustBar from "../sections/TrustBar";
 import WhyChoose7Alps from "../sections/WhyChoose7Alps";
 
 const HomePage = () => {
@@ -19,6 +20,7 @@ const HomePage = () => {
 
       <AnimatedPage>
         <MainHeroSection />
+        <TrustBar />
         <Categories />
         <OurFeaturedProducts />
         <FarmerToCustomer />

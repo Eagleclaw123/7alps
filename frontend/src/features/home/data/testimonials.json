@@ -3,56 +3,36 @@
     "id": 1,
     "quote": "The quality and freshness of 7 ALP’s herbal powders really stood out to me. You can tell they care about what goes into every pack.",
     "name": "Ananya Reddy",
-    "role": "Verified Customer",
-    "image": "https://i.pravatar.cc/100?img=47"
+    "role": "Sample Customer",
+    "image": "https://res.cloudinary.com/dasvdkncm/image/upload/v1797139408/profile-img_coz3my.png"
   },
   {
     "id": 2,
     "quote": "I loved the natural quality of the powders. The packaging is premium, and the products feel genuinely fresh and authentic.",
     "name": "Rahul Varma",
-    "role": "Verified Customer",
-    "image": "https://i.pravatar.cc/100?img=12"
+    "role": "Sample Customer",
+    "image": "https://res.cloudinary.com/dasvdkncm/image/upload/v1797139408/profile-img_coz3my.png"
   },
   {
     "id": 3,
     "quote": "7 ALP’s has become one of my go-to choices for herbal powders. The quality is consistent and the products are easy to use.",
     "name": "Priya Sharma",
-    "role": "Verified Customer",
-    "image": "https://i.pravatar.cc/100?img=32"
+    "role": "Sample Customer",
+    "image": "https://res.cloudinary.com/dasvdkncm/image/upload/v1797139408/profile-img_coz3my.png"
   },
   {
     "id": 4,
     "quote": "I really appreciate the focus on natural ingredients. The powders are finely processed, fresh, and feel like a premium product.",
     "name": "Karthik Rao",
-    "role": "Verified Customer",
-    "image": "https://i.pravatar.cc/100?img=11"
+    "role": "Sample Customer",
+    "image": "https://res.cloudinary.com/dasvdkncm/image/upload/v1797139408/profile-img_coz3my.png"
   },
   {
     "id": 5,
     "quote": "The experience from ordering to delivery was smooth, and the herbal powder quality was excellent. Definitely worth trying.",
     "name": "Sneha Kumar",
-    "role": "Verified Customer",
-    "image": "https://i.pravatar.cc/100?img=44"
-  },
-  {
-    "id": 6,
-    "quote": "What I like most about 7 ALP’s is the clean and natural approach. The powders feel carefully sourced and thoughtfully prepared.",
-    "name": "Arjun Reddy",
-    "role": "Verified Customer",
-    "image": "https://i.pravatar.cc/100?img=13"
-  },
-  {
-    "id": 7,
-    "quote": "Beautiful packaging, great quality, and a very authentic herbal feel. 7 ALP’s has definitely earned my trust.",
-    "name": "Meghana Rao",
-    "role": "Verified Customer",
-    "image": "https://i.pravatar.cc/100?img=45"
-  },
-  {
-    "id": 8,
-    "quote": "I was impressed by the freshness and overall quality. It’s nice to find herbal products that feel both traditional and premium.",
-    "name": "Vivek Sharma",
-    "role": "Verified Customer",
-    "image": "https://i.pravatar.cc/100?img=14"
+    "role": "Sample Customer",
+    "image": "https://res.cloudinary.com/dasvdkncm/image/upload/v1797139408/profile-img_coz3my.png"
   }
+  
 ]
