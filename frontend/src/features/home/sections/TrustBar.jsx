@@ -15,12 +15,7 @@ const credentials = [
     id: "03",
     image: "https://res.cloudinary.com/dasvdkncm/image/upload/v1797136978/certificate-3_vvqcz3.png",
     title: "Lab Tested",
-  },
-  {
-    id: "04",
-    image: "https://res.cloudinary.com/dasvdkncm/image/upload/v1797136978/certificate-4_amptzy.png",
-    title: "Global HRD",
-  },
+  }
 ];
 
 const TrustBar = () => {
@@ -63,7 +58,7 @@ const TrustBar = () => {
             </div>
 
             {/* Credentials */}
-            <ul className="grid grid-cols-2 gap-y-8 sm:grid-cols-4 lg:col-span-8 lg:gap-y-0">
+            <ul className="grid grid-cols-2 gap-y-8 sm:grid-cols-3 lg:col-span-8 lg:gap-y-0">
               {credentials.map((item, index) => (
                 <li
                   key={item.id}
