@@ -8,6 +8,7 @@ import {
 } from "react-icons/fi";
 import { CiSearch } from "react-icons/ci";
 import StatCard from "../../../shared/dashboard/components/StatCard";
+import ExpandableText from "../../../shared/dashboard/components/ExpandableText";
 import Pagination from "../../../shared/components/ui/Pagination";
 import {
   getSupportTickets,
@@ -37,8 +38,7 @@ const columns = [
   {
     key: "message",
     header: "Message",
-    render: (t) =>
-      t.message.length > 60 ? `${t.message.slice(0, 60)}…` : t.message,
+    render: (t) => <ExpandableText text={t.message} />,
   },
   {
     key: "createdAt",
@@ -95,6 +95,7 @@ const SupportTickets = () => {
   };
 
   const handleDelete = async (id) => {
+    if (!window.confirm("Delete this ticket? This can't be undone.")) return;
     await deleteSupportTicket(id);
     setTickets((prev) => prev.filter((t) => t._id !== id));
   };

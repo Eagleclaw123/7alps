@@ -6,6 +6,7 @@ const catchAsync = require('../utils/catchAsync');
 const AppError = require('../utils/appError');
 const { decrementVariantStock } = require('./productController');
 const { getExpectedDeliveryDate } = require('./orderController');
+const { parseQuantity } = require('../utils/quantity');
 
 const MIN_BULK_QUANTITY = Quote.MIN_BULK_QUANTITY;
 const REQUIRED_ADDRESS_FIELDS = ['name', 'phone', 'line1', 'city', 'state', 'pincode'];
@@ -22,7 +23,7 @@ const buildQuoteItems = async (requestedItems) => {
       throw new AppError('Each item requires productId, variantLabel, quantity, and proposedPrice', 400);
     }
 
-    if (Number(quantity) < MIN_BULK_QUANTITY) {
+    if (parseQuantity(quantity) < MIN_BULK_QUANTITY) {
       throw new AppError(`Quantity must be at least ${MIN_BULK_QUANTITY} units per item for a bulk quote`, 400);
     }
 
@@ -36,7 +37,7 @@ const buildQuoteItems = async (requestedItems) => {
       throw new AppError(`Variant "${variantLabel}" not found on product "${product.name}"`, 400);
     }
 
-    if (Number(proposedPrice) <= 0 || Number(proposedPrice) > variant.price) {
+    if (!(Number(proposedPrice) > 0) || Number(proposedPrice) > variant.price) {
       throw new AppError(
         `Proposed price for "${product.name}" (${variantLabel}) must be between 0 and its listed price of ${variant.price}`,
         400,
@@ -183,7 +184,7 @@ exports.getQuote = catchAsync(async (req, res, next) => {
 // Admin may optionally send an `items` array to adjust quantity/proposedPrice before
 // approving; otherwise the quote's original proposed items are used as-is.
 exports.approveQuote = catchAsync(async (req, res, next) => {
-  const quote = await Quote.findById(req.params.id);
+  let quote = await Quote.findById(req.params.id);
   if (!quote) return next(new AppError('No quote found with that ID', 404));
 
   if (quote.status !== 'Pending') {
@@ -210,6 +211,13 @@ exports.approveQuote = catchAsync(async (req, res, next) => {
 
   try {
     await session.withTransaction(async () => {
+      // Re-read inside the transaction so approving twice at once (e.g. a
+      // double click) can't create two orders for the same quote.
+      quote = await Quote.findById(req.params.id).session(session);
+      if (quote?.status !== 'Pending') {
+        throw new AppError('This quote has already been reviewed', 400);
+      }
+
       for (const item of finalItems) {
         await decrementVariantStock(item.product, item.variantLabel, item.quantity, session);
       }

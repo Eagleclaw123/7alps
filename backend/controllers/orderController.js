@@ -6,9 +6,10 @@ const Settings = require('../models/settingsModel');
 const Coupon = require('../models/couponModel');
 const catchAsync = require('../utils/catchAsync');
 const AppError = require('../utils/appError');
-const { decrementVariantStock } = require('./productController');
+const { decrementVariantStock, restoreVariantStock } = require('./productController');
 const { assertStateServiceable } = require('../utils/serviceability');
 const { resolveCoupon, toOrderSnapshot } = require('../utils/coupon');
+const { parseQuantity } = require('../utils/quantity');
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
@@ -32,10 +33,11 @@ exports.calculateItemsTotal = async (customerId, items) => {
 
   if (Array.isArray(items) && items.length) {
     for (const requested of items) {
-      const { productId, variantLabel, quantity } = requested;
-      if (!productId || !variantLabel || !quantity) {
+      const { productId, variantLabel } = requested;
+      if (!productId || !variantLabel || !requested.quantity) {
         throw new AppError('Each item requires productId, variantLabel, and quantity', 400);
       }
+      const quantity = parseQuantity(requested.quantity);
 
       const product = await Product.findOne({ _id: productId, active: true });
       if (!product) throw new AppError('One of the products in your order is no longer available', 400);
@@ -53,7 +55,9 @@ exports.calculateItemsTotal = async (customerId, items) => {
 
   for (const cartItem of cart.items) {
     const product = cartItem.product;
-    if (!product) throw new AppError('One of the products in your cart no longer exists', 400);
+    if (!product || !product.active) {
+      throw new AppError('One of the products in your cart is no longer available', 400);
+    }
 
     const variant = product.variants.find((v) => v.label === cartItem.variantLabel);
     if (!variant) throw new AppError(`Variant "${cartItem.variantLabel}" no longer exists for "${product.name}"`, 400);
@@ -100,7 +104,9 @@ exports.buildOrderFromCart = async (customerId, shippingAddress, session, paymen
 
   for (const cartItem of cart.items) {
     const product = cartItem.product;
-    if (!product) throw new AppError('One of the products in your cart no longer exists', 400);
+    if (!product || !product.active) {
+      throw new AppError('One of the products in your cart is no longer available', 400);
+    }
 
     const variant = product.variants.find((v) => v.label === cartItem.variantLabel);
     if (!variant) throw new AppError(`Variant "${cartItem.variantLabel}" no longer exists for "${product.name}"`, 400);
@@ -164,10 +170,11 @@ exports.buildOrderFromItems = async (customerId, shippingAddress, items, session
   const orderItems = [];
 
   for (const requested of items) {
-    const { productId, variantLabel, quantity } = requested;
-    if (!productId || !variantLabel || !quantity) {
+    const { productId, variantLabel } = requested;
+    if (!productId || !variantLabel || !requested.quantity) {
       throw new AppError('Each item requires productId, variantLabel, and quantity', 400);
     }
+    const quantity = parseQuantity(requested.quantity);
 
     const product = await Product.findOne({ _id: productId, active: true }).session(session);
     if (!product) throw new AppError('One of the products in your order is no longer available', 400);
@@ -298,7 +305,8 @@ exports.getAllOrders = catchAsync(async (req, res, next) => {
   if (status) match.status = status;
 
   if (search && search.trim()) {
-    const regex = new RegExp(escapeRegex(search.trim()), 'i');
+    // Order IDs are displayed as "#1A2B3C4D", so accept them pasted that way.
+    const regex = new RegExp(escapeRegex(search.trim().replace(/^#/, '')), 'i');
     match.$or = [
       { idStr: regex },
       { status: regex },
@@ -309,6 +317,7 @@ exports.getAllOrders = catchAsync(async (req, res, next) => {
       { 'items.name': regex },
       { 'items.variantLabel': regex },
       { 'shippingAddress.name': regex },
+      { 'shippingAddress.phone': regex },
       { 'shippingAddress.line1': regex },
       { 'shippingAddress.line2': regex },
       { 'shippingAddress.city': regex },
@@ -316,6 +325,7 @@ exports.getAllOrders = catchAsync(async (req, res, next) => {
       { 'shippingAddress.pincode': regex },
       { 'customerInfo.name': regex },
       { 'customerInfo.mobile': regex },
+      { 'customerInfo.email': regex },
       { 'b2bInfo.name': regex },
       { 'b2bInfo.email': regex },
       { 'b2bInfo.businessName': regex },
@@ -409,25 +419,92 @@ exports.getAllOrders = catchAsync(async (req, res, next) => {
   });
 });
 
+// Everything the admin order-details page shows about who placed the order.
+const populateForAdmin = (query) =>
+  query
+    .populate('customer', 'name email mobile')
+    .populate('b2bMember', 'name email phoneNumber businessName')
+    .populate('quote', 'notes createdAt reviewedAt');
+
 // GET /api/v1/admin/orders/:id
 exports.getOrder = catchAsync(async (req, res, next) => {
-  const order = await Order.findById(req.params.id).populate('customer', 'name mobile');
+  const order = await populateForAdmin(Order.findById(req.params.id));
   if (!order) return next(new AppError('No order found with that ID', 404));
 
   res.status(200).json({ status: 'success', data: { order } });
 });
 
 // PATCH /api/v1/admin/orders/:id/status
+// Cancelling puts the items back in stock and releases the coupon use;
+// re-opening a cancelled order takes them out again (and fails if there is no
+// longer enough stock).
 exports.updateOrderStatus = catchAsync(async (req, res, next) => {
   const { status } = req.body;
-  const allowedStatuses = ['Confirmed', 'Processing', 'Shipped', 'Delivered', 'Cancelled'];
 
-  if (!allowedStatuses.includes(status)) {
-    return next(new AppError(`Status must be one of: ${allowedStatuses.join(', ')}`, 400));
+  if (!Order.ORDER_STATUSES.includes(status)) {
+    return next(new AppError(`Status must be one of: ${Order.ORDER_STATUSES.join(', ')}`, 400));
   }
 
-  const order = await Order.findByIdAndUpdate(req.params.id, { status }, { new: true, runValidators: true });
+  const session = await mongoose.startSession();
+
+  try {
+    await session.withTransaction(async () => {
+      const order = await Order.findById(req.params.id).session(session);
+      if (!order) throw new AppError('No order found with that ID', 404);
+      if (order.status === status) return;
+
+      if (status === 'Cancelled') {
+        for (const item of order.items) {
+          await restoreVariantStock(item.product, item.variantLabel, item.quantity, session);
+        }
+        order.stockRestored = true;
+      } else if (order.status === 'Cancelled' && order.stockRestored) {
+        for (const item of order.items) {
+          await decrementVariantStock(item.product, item.variantLabel, item.quantity, session);
+        }
+        order.stockRestored = false;
+      }
+
+      if (order.coupon?.code && (status === 'Cancelled' || order.status === 'Cancelled')) {
+        const change = status === 'Cancelled' ? -1 : 1;
+        await Coupon.updateOne(
+          { code: order.coupon.code, ...(change < 0 ? { usedCount: { $gt: 0 } } : {}) },
+          { $inc: { usedCount: change } },
+        ).session(session);
+      }
+
+      order.status = status;
+      order.statusHistory = [...(order.statusHistory || []), { status, timestamp: new Date() }];
+      await order.save({ session });
+    });
+  } finally {
+    session.endSession();
+  }
+
+  const order = await populateForAdmin(Order.findById(req.params.id));
+  res.status(200).json({ status: 'success', data: { order } });
+});
+
+// PATCH /api/v1/admin/orders/:id/payment-status
+// Records that cash was (or wasn't) collected. Online payments are verified
+// with Razorpay when the order is placed, so those can't be edited by hand.
+exports.updatePaymentStatus = catchAsync(async (req, res, next) => {
+  const { paymentStatus } = req.body;
+
+  if (!['Pending', 'Paid'].includes(paymentStatus)) {
+    return next(new AppError('Payment status must be "Pending" or "Paid"', 400));
+  }
+
+  const order = await Order.findById(req.params.id);
   if (!order) return next(new AppError('No order found with that ID', 404));
 
-  res.status(200).json({ status: 'success', data: { order } });
+  if (order.paymentMethod === 'Razorpay') {
+    return next(new AppError('Online payments are verified automatically and cannot be changed', 400));
+  }
+
+  order.paymentStatus = paymentStatus;
+  await order.save();
+
+  const updated = await populateForAdmin(Order.findById(order._id));
+  res.status(200).json({ status: 'success', data: { order: updated } });
 });

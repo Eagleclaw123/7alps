@@ -97,7 +97,8 @@ const CustomerAddMobilePage = () => {
       await dispatch(mergeGuestCartOnLogin());
 
       const destination = from ? `${from.pathname}${from.search || ""}` : "/";
-      navigate(destination, { replace: true });
+      // `from.state` carries a Buy Now item through login.
+      navigate(destination, { replace: true, state: from?.state });
     } catch (err) {
       setError(err.response?.data?.message || "Unable to save mobile number.");
     } finally {

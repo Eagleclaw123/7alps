@@ -72,7 +72,9 @@ const Orders = () => {
       .join(", "),
   }));
 
-  const totalValue = orders.reduce((sum, o) => sum + o.totalAmount, 0);
+  const totalValue = orders
+    .filter((o) => o.status !== "Cancelled")
+    .reduce((sum, o) => sum + o.totalAmount, 0);
   const deliveredCount = orders.filter((o) => o.status === "Delivered").length;
   const inTransitCount = orders.filter((o) =>
     ["Confirmed", "Processing", "Shipped"].includes(o.status),
@@ -120,8 +122,8 @@ const Orders = () => {
             data={ordersWithSearchFields}
             columns={columns}
             rowKey={(o) => o._id}
-            searchKeys={["productsText"]}
-            searchPlaceholder="Search product"
+            searchKeys={["productsText", "orderIdText"]}
+            searchPlaceholder="Search order ID or product"
             filters={[
               {
                 field: "status",

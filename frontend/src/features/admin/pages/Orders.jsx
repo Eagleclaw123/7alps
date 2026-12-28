@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   FiShoppingBag,
   FiClock,
   FiCheckCircle,
   FiDollarSign,
   FiChevronDown,
+  FiEye,
 } from "react-icons/fi";
 import { CiSearch } from "react-icons/ci";
 import StatCard from "../../../shared/dashboard/components/StatCard";
@@ -13,24 +15,14 @@ import {
   getAllOrders,
   updateOrderStatus,
 } from "../../../shared/services/admin.service";
-
-const STATUS_OPTIONS = [
-  "Confirmed",
-  "Processing",
-  "Shipped",
-  "Delivered",
-  "Cancelled",
-];
+import {
+  STATUS_OPTIONS,
+  STATUS_STYLES,
+  confirmStatusChange,
+  orderNumber,
+} from "../data/orderStatus";
 
 const STATUS_FILTER_OPTIONS = ["All", ...STATUS_OPTIONS];
-
-const STATUS_STYLES = {
-  Delivered: "bg-[#EAF3DE] text-[#3B6D11]",
-  Shipped: "bg-[#E6F1FB] text-[#0C447C]",
-  Processing: "bg-[#FAEEDA] text-[#854F0B]",
-  Confirmed: "bg-[#EEEDFE] text-[#3C3489]",
-  Cancelled: "bg-[#FCEBEB] text-[#A32D2D]",
-};
 
 const PAYMENT_STYLES = {
   Paid: "text-[#3B6D11]",
@@ -44,11 +36,29 @@ const buyerName = (order) =>
     ? `${order.b2bMember?.name || "B2B"} (${order.buyerBusinessName || "—"})`
     : order.customer?.name || "Guest";
 
+// `fromOrders` lets the details page's back button return to this exact view.
+const OrderLink = ({ order, className, children }) => (
+  <Link
+    to={`/admin/orders/${order._id}`}
+    state={{ fromOrders: true }}
+    className={className}
+  >
+    {children}
+  </Link>
+);
+
 const columns = [
   {
     key: "id",
     header: "Order ID",
-    render: (o) => `#${o._id.slice(-8).toUpperCase()}`,
+    render: (o) => (
+      <OrderLink
+        order={o}
+        className="font-medium text-[#047B22] hover:underline"
+      >
+        {orderNumber(o._id)}
+      </OrderLink>
+    ),
   },
   { key: "customer", header: "Customer", render: (o) => buyerName(o) },
   {
@@ -80,11 +90,29 @@ const columns = [
 const Orders = () => {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [page, setPage] = useState(1);
+  const [error, setError] = useState("");
   const [totalPages, setTotalPages] = useState(1);
-  const [searchInput, setSearchInput] = useState("");
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("All");
+
+  // Page, search, and status live in the URL so that coming back from an
+  // order's details (or refreshing) keeps the admin's place in the list.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const page = Math.max(1, Number(searchParams.get("page")) || 1);
+  const search = searchParams.get("search") || "";
+  const statusFilter = searchParams.get("status") || "All";
+  const [searchInput, setSearchInput] = useState(search);
+
+  const updateParams = (changes) =>
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        Object.entries(changes).forEach(([key, value]) =>
+          value ? next.set(key, value) : next.delete(key),
+        );
+        return next;
+      },
+      { replace: true },
+    );
+
   const [statusDropdownOpen, setStatusDropdownOpen] = useState(false);
   const [summary, setSummary] = useState({
     totalOrders: 0,
@@ -95,17 +123,24 @@ const Orders = () => {
 
   // Debounce the search box so we don't hit the API on every keystroke.
   useEffect(() => {
-    const timer = setTimeout(() => setSearch(searchInput.trim()), 350);
+    const term = searchInput.trim();
+    if (term === search) return undefined;
+
+    // A new search term always starts back at page 1.
+    const timer = setTimeout(
+      () => updateParams({ search: term, page: null }),
+      350,
+    );
     return () => clearTimeout(timer);
-  }, [searchInput]);
-
-  // A new search term or status filter always starts back at page 1.
-  useEffect(() => {
-    setPage(1);
-  }, [search, statusFilter]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchInput, search]);
 
   useEffect(() => {
+    // Ignore a slow response that arrives after a newer request was made.
+    let cancelled = false;
+
     setLoading(true);
+    setError("");
     getAllOrders({
       page,
       limit: PAGE_SIZE,
@@ -113,22 +148,45 @@ const Orders = () => {
       search: search || undefined,
     })
       .then(({ data }) => {
+        if (cancelled) return;
         setOrders(data?.data?.orders || []);
         setTotalPages(data?.totalPages || 1);
         if (data?.summary) setSummary(data.summary);
       })
-      .finally(() => setLoading(false));
+      .catch((err) => {
+        if (cancelled) return;
+        setOrders([]);
+        setError(err.response?.data?.message || "Unable to load orders.");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [page, search, statusFilter]);
 
-  const handleStatusChange = async (id, status) => {
-    await updateOrderStatus(id, status);
-    setOrders((prev) => prev.map((o) => (o._id === id ? { ...o, status } : o)));
+  const handleStatusChange = async (order, status) => {
+    if (!confirmStatusChange(order, status)) return;
+
+    setError("");
+    try {
+      await updateOrderStatus(order._id, status);
+      setOrders((prev) =>
+        prev.map((o) => (o._id === order._id ? { ...o, status } : o)),
+      );
+    } catch (err) {
+      setError(
+        err.response?.data?.message || "Unable to update the order status.",
+      );
+    }
   };
 
   const renderStatusSelect = (order) => (
     <select
       value={order.status}
-      onChange={(e) => handleStatusChange(order._id, e.target.value)}
+      onChange={(e) => handleStatusChange(order, e.target.value)}
       className={`rounded-full border-none px-3 py-1 text-xs font-medium outline-none ${STATUS_STYLES[order.status]}`}
     >
       {STATUS_OPTIONS.map((s) => (
@@ -203,7 +261,10 @@ const Orders = () => {
                   <button
                     key={opt}
                     onClick={() => {
-                      setStatusFilter(opt);
+                      updateParams({
+                        status: opt === "All" ? null : opt,
+                        page: null,
+                      });
                       setStatusDropdownOpen(false);
                     }}
                     className={`flex w-full items-center px-4 py-2 text-left text-sm transition hover:bg-gray-50 ${
@@ -220,6 +281,15 @@ const Orders = () => {
           </div>
         </div>
 
+        {error && (
+          <p
+            role="alert"
+            className="mt-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-600"
+          >
+            {error}
+          </p>
+        )}
+
         <div className="mt-5 hidden overflow-x-auto md:block">
           <table className="w-full min-w-[760px] border-collapse text-sm">
             <thead>
@@ -231,13 +301,16 @@ const Orders = () => {
                 ))}
                 <th className="py-3 pr-4 font-medium">Status</th>
                 <th className="py-3 pr-4 font-medium">Payment</th>
+                <th className="py-3 font-medium">
+                  <span className="sr-only">Actions</span>
+                </th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
                   <td
-                    colSpan={columns.length + 2}
+                    colSpan={columns.length + 3}
                     className="py-10 text-center text-gray-400"
                   >
                     Loading orders...
@@ -246,7 +319,7 @@ const Orders = () => {
               ) : orders.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={columns.length + 2}
+                    colSpan={columns.length + 3}
                     className="py-10 text-center text-gray-400"
                   >
                     No orders match this filter.
@@ -265,6 +338,15 @@ const Orders = () => {
                     ))}
                     <td className="py-3 pr-4">{renderStatusSelect(order)}</td>
                     <td className="py-3 pr-4">{renderPayment(order)}</td>
+                    <td className="py-3 text-right">
+                      <OrderLink
+                        order={order}
+                        className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#047B22] px-3 py-1.5 text-xs font-medium text-[#047B22] transition hover:bg-[#EAF3DE]"
+                      >
+                        <FiEye size={14} />
+                        View details
+                      </OrderLink>
+                    </td>
                   </tr>
                 ))
               )}
@@ -290,7 +372,7 @@ const Orders = () => {
               >
                 <div className="mb-3 flex items-center justify-between gap-3">
                   <span className="text-sm font-semibold text-[#202020]">
-                    #{order._id.slice(-8).toUpperCase()}
+                    {orderNumber(order._id)}
                   </span>
                   {renderStatusSelect(order)}
                 </div>
@@ -315,6 +397,13 @@ const Orders = () => {
                     <span className="text-right">{renderPayment(order)}</span>
                   </div>
                 </div>
+                <OrderLink
+                  order={order}
+                  className="mt-3 flex items-center justify-center gap-2 rounded-lg border border-[#047B22] py-2 text-sm font-medium text-[#047B22] transition hover:bg-[#EAF3DE]"
+                >
+                  <FiEye size={14} />
+                  View details
+                </OrderLink>
               </div>
             ))
           )}
@@ -324,7 +413,7 @@ const Orders = () => {
           <Pagination
             currentPage={page}
             totalPages={totalPages}
-            onPageChange={setPage}
+            onPageChange={(next) => updateParams({ page: next })}
           />
         )}
       </div>

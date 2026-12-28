@@ -43,6 +43,16 @@ const orderCouponSchema = new mongoose.Schema(
   { _id: false },
 );
 
+const ORDER_STATUSES = ['Confirmed', 'Processing', 'Shipped', 'Delivered', 'Cancelled'];
+
+const statusHistorySchema = new mongoose.Schema(
+  {
+    status: { type: String, enum: ORDER_STATUSES, required: true },
+    timestamp: { type: Date, default: Date.now },
+  },
+  { _id: false },
+);
+
 const orderSchema = new mongoose.Schema(
   {
     source: {
@@ -84,8 +94,20 @@ const orderSchema = new mongoose.Schema(
     totalAmount: { type: Number, required: true },
     status: {
       type: String,
-      enum: ['Confirmed', 'Processing', 'Shipped', 'Delivered', 'Cancelled'],
+      enum: ORDER_STATUSES,
       default: 'Confirmed',
+    },
+    // One entry per status change. Orders placed before this existed start
+    // recording from their next change.
+    statusHistory: {
+      type: [statusHistorySchema],
+      default: undefined,
+    },
+    // True while a cancelled order's items are back in stock, so re-opening it
+    // only takes stock out again if cancelling actually returned it.
+    stockRestored: {
+      type: Boolean,
+      default: false,
     },
     paymentStatus: {
       type: String,
@@ -98,7 +120,8 @@ const orderSchema = new mongoose.Schema(
       default: 'COD',
     },
     razorpayOrderId: String,
-    razorpayPaymentId: String,
+    // Unique so a single payment can never be used to create two orders.
+    razorpayPaymentId: { type: String, unique: true, sparse: true },
     razorpaySignature: String,
     placedAt: {
       type: Date,
@@ -117,8 +140,13 @@ orderSchema.pre('validate', function () {
   if (!this.customer && !this.b2bMember) {
     throw new Error('Order must belong to either a customer or a B2B member');
   }
+
+  if (this.isNew && !this.statusHistory?.length) {
+    this.statusHistory = [{ status: this.status, timestamp: this.placedAt }];
+  }
 });
 
 const Order = mongoose.model('Order', orderSchema, 'Orders');
 
 module.exports = Order;
+module.exports.ORDER_STATUSES = ORDER_STATUSES;

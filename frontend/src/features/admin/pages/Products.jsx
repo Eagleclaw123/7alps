@@ -237,12 +237,16 @@ const Products = () => {
 
       const formDataToSend = new FormData();
       Object.entries(payload).forEach(([key, value]) => {
-        if (value === undefined || value === null || value === "") return;
+        if (value === undefined || value === null) return;
+        // When editing, an empty value has to be sent or a cleared field would
+        // silently keep its old text.
+        if (value === "" && !editingProductId) return;
         formDataToSend.append(key, value);
       });
 
       Object.entries(lists).forEach(([key, values]) => {
-        if (values.length) formDataToSend.append(key, JSON.stringify(values));
+        if (values.length || editingProductId)
+          formDataToSend.append(key, JSON.stringify(values));
       });
 
       images.forEach((img) => formDataToSend.append("images", img.file));
@@ -291,6 +295,9 @@ const Products = () => {
   };
 
   const handleDelete = async (productId) => {
+    const name = products.find((p) => p._id === productId)?.name || "this product";
+    if (!window.confirm(`Delete ${name}? This can't be undone.`)) return;
+
     try {
       await deleteProduct(productId);
       setProducts((prev) => prev.filter((p) => p._id !== productId));

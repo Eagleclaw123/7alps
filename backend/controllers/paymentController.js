@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const mongoose = require('mongoose');
 const Razorpay = require('razorpay');
+const Order = require('../models/orderModel');
 const catchAsync = require('../utils/catchAsync');
 const AppError = require('../utils/appError');
 const {
@@ -25,6 +26,17 @@ const getRazorpayInstance = () => {
     key_id: process.env.RAZORPAY_KEY_ID,
     key_secret: process.env.RAZORPAY_KEY_SECRET,
   });
+};
+
+// The Razorpay SDK rejects with a plain object rather than an Error, so turn
+// it into something the global error handler can show.
+const callRazorpay = async (request) => {
+  try {
+    return await request();
+  } catch (err) {
+    console.error('Razorpay error:', err?.error?.description || err?.message || err);
+    throw new AppError('Could not reach the payment provider. Please try again.', 502);
+  }
 };
 
 // POST /api/v1/customer/payments/razorpay-order
@@ -53,12 +65,16 @@ exports.createRazorpayOrder = catchAsync(async (req, res, next) => {
   const { totalAmount } = await priceOrder({ customerId: req.customer._id, itemsTotal, couponCode });
 
   const razorpay = getRazorpayInstance();
-  const razorpayOrder = await razorpay.orders.create({
-    amount: Math.round(totalAmount * 100), // paise
-    currency: 'INR',
-    // Razorpay caps `receipt` at 40 chars — keep it short but still traceable.
-    receipt: `c_${req.customer._id.toString().slice(-10)}_${Date.now()}`,
-  });
+  const razorpayOrder = await callRazorpay(() =>
+    razorpay.orders.create({
+      amount: Math.round(totalAmount * 100), // paise
+      currency: 'INR',
+      // Razorpay caps `receipt` at 40 chars — keep it short but still traceable.
+      receipt: `c_${req.customer._id.toString().slice(-10)}_${Date.now()}`,
+      // Checked again in verifyRazorpayPayment.
+      notes: { customerId: req.customer._id.toString() },
+    }),
+  );
 
   res.status(200).json({
     status: 'success',
@@ -100,6 +116,26 @@ exports.verifyRazorpayPayment = catchAsync(async (req, res, next) => {
     return next(new AppError('Payment verification failed. Please contact support if the amount was debited.', 400));
   }
 
+  // The signature only proves this payment belongs to this Razorpay order. It
+  // says nothing about which items it paid for or whether it was used before,
+  // so both are checked here.
+  const existingOrder = await Order.findOne({ razorpayPaymentId });
+  if (existingOrder) {
+    if (!existingOrder.customer?.equals(req.customer._id)) {
+      return next(new AppError('This payment has already been used for another order.', 400));
+    }
+    // Same customer retrying (e.g. a dropped response) — the order is already placed.
+    return res.status(200).json({ status: 'success', data: { order: existingOrder } });
+  }
+
+  const razorpay = getRazorpayInstance();
+  const razorpayOrder = await callRazorpay(() => razorpay.orders.fetch(razorpayOrderId));
+
+  const paidByCustomer = razorpayOrder.notes?.customerId;
+  if (paidByCustomer && paidByCustomer !== req.customer._id.toString()) {
+    return next(new AppError('This payment belongs to a different account.', 400));
+  }
+
   const session = await mongoose.startSession();
   let order;
 
@@ -117,7 +153,19 @@ exports.verifyRazorpayPayment = catchAsync(async (req, res, next) => {
         Array.isArray(items) && items.length
           ? await buildOrderFromItems(req.customer._id, shippingAddress, items, session, paymentFields, couponCode)
           : await buildOrderFromCart(req.customer._id, shippingAddress, session, paymentFields, couponCode);
+
+      // Thrown inside the transaction so the stock and cart changes roll back.
+      if (Math.round(order.totalAmount * 100) > Number(razorpayOrder.amount)) {
+        throw new AppError(
+          `The amount paid does not match this order's total. Please contact support with payment ID ${razorpayPaymentId}.`,
+          400,
+        );
+      }
     });
+  } catch (err) {
+    // The customer has been charged at this point, so leave a trace for support.
+    console.error(`Paid but no order created: payment ${razorpayPaymentId}:`, err.message);
+    throw err;
   } finally {
     session.endSession();
   }

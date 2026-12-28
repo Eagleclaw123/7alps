@@ -32,7 +32,10 @@ exports.getAdmin = catchAsync(async (req, res, next) => {
 
 // Update admin
 exports.updateAdmin = catchAsync(async (req, res, next) => {
-  const { password, passwordConfirm, ...updateData } = req.body;
+  const updateData = {};
+  ['Name', 'Email', 'PhoneNumber', 'role', 'active'].forEach((field) => {
+    if (req.body[field] !== undefined) updateData[field] = req.body[field];
+  });
 
   const admin = await Admin.findByIdAndUpdate(req.params.id, updateData, {
     new: true,

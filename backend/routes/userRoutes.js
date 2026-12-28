@@ -3,7 +3,9 @@ const authController = require('../controllers/authController');
 
 const router = express.Router();
 
-// Signup routes
+// Creating admin accounts. Only an existing SuperAdmin may do this — these were
+// once public, which let anyone make themselves an admin.
+router.use('/signup', authController.protect, authController.restrictTo('SuperAdmin'));
 router.post('/signup/send-otp', authController.signupSendOTP);
 router.post('/signup/verify-otp', authController.signupVerifyOTP);
 router.post('/signup/resend-otp', authController.signupResendOTP);

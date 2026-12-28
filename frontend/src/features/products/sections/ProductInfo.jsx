@@ -17,6 +17,7 @@ const ProductInfo = ({ product }) => {
   );
 
   const [isAdded, setIsAdded] = useState(false);
+  const [cartError, setCartError] = useState("");
 
   const rating = Number(product.ProductRating) || 0;
   const ratingCount = Number(product.ProductRatingCount) || 0;
@@ -25,21 +26,27 @@ const ProductInfo = ({ product }) => {
   const hasHalfStar = rating % 1 >= 0.5;
   const emptyStars = 5 - fullStars - (hasHalfStar ? 1 : 0);
 
-  const handleAddToCart = () => {
+  const handleAddToCart = async () => {
     if (!selectedVariant) return;
 
-    dispatch(
-      addToCart({
-        productId: product.id,
-        variantLabel: selectedVariant.label,
-        quantity,
-        name: product.ProductName,
-        image: product.ProductImage,
-        price: Number(selectedVariant.price ?? product.ProductPrice ?? 0),
-      }),
-    );
+    setCartError("");
 
-    setIsAdded(true);
+    try {
+      await dispatch(
+        addToCart({
+          productId: product.id,
+          variantLabel: selectedVariant.label,
+          quantity,
+          name: product.ProductName,
+          image: product.ProductImage,
+          price: Number(selectedVariant.price ?? product.ProductPrice ?? 0),
+        }),
+      ).unwrap();
+      setIsAdded(true);
+    } catch (message) {
+      setIsAdded(false);
+      setCartError(message);
+    }
   };
 
   // Buy Now never touches the cart — it takes the customer straight to
@@ -181,7 +188,11 @@ const ProductInfo = ({ product }) => {
                   type="button"
                   onClick={() => {
                     setSelectedVariant(variant);
+                    setQuantity((q) =>
+                      Math.max(1, Math.min(q, variant.stock || 1)),
+                    );
                     setIsAdded(false);
+                    setCartError("");
                   }}
                   className={`relative min-w-[92px] border px-5 py-3 text-left transition-all duration-300 ${
                     isSelected
@@ -225,7 +236,9 @@ const ProductInfo = ({ product }) => {
           <button
             type="button"
             onClick={() => setQuantity((q) => q + 1)}
-            className="flex h-10 w-10 items-center justify-center text-[#211B17] transition hover:bg-[#EAE0D4]"
+            disabled={quantity >= (selectedVariant?.stock || 0)}
+            aria-label="Increase quantity"
+            className="disabled:cursor-not-allowed disabled:opacity-40 flex h-10 w-10 items-center justify-center text-[#211B17] transition hover:bg-[#EAE0D4]"
           >
             <FiPlus size={14} />
           </button>
@@ -254,6 +267,12 @@ const ProductInfo = ({ product }) => {
           Buy Now
         </button>
       </div>
+
+      {cartError && (
+        <p role="alert" className="mt-4 font-manrope text-xs text-[#C56B4E]">
+          {cartError}
+        </p>
+      )}
 
       {/* Trust line */}
       <div className="mt-7 flex items-center gap-3">

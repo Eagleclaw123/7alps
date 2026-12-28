@@ -20,6 +20,10 @@ const settingsRouter = require('./routes/settingsRoutes');
 
 const app = express();
 
+// nginx proxies to this app from the same host. Without this every visitor
+// appears to come from 127.0.0.1 and they all share one rate-limit bucket.
+app.set('trust proxy', 'loopback');
+
 // Security HTTP headers
 app.use(helmet());
 
@@ -46,10 +50,32 @@ app.use(morgan(process.env.NODE_ENV === 'development' ? 'dev' : 'combined'));
 // Rate limiting
 const limiter = rateLimit({
   windowMs: 5 * 60 * 1000,
-  max: 100,
-  message: 'Too many requests from this IP, please try again in 5 minutes.',
+  max: 300,
+  message: { status: 'fail', message: 'Too many requests. Please try again in 5 minutes.' },
 });
 app.use('/api', limiter);
+
+// Tighter limit on the endpoints that accept a password or OTP, or send email.
+const credentialLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  message: { status: 'fail', message: 'Too many attempts. Please try again in 15 minutes.' },
+});
+app.use(
+  [
+    '/api/v1/auth/login',
+    '/api/v1/auth/forgotPassword',
+    '/api/v1/auth/verifyOTP',
+    '/api/v1/auth/resetPasswordAfterOTP',
+    '/api/v1/b2b/login',
+    '/api/v1/b2b/forgotPassword',
+    '/api/v1/b2b/verifyOTP',
+    '/api/v1/b2b/resetPasswordAfterOTP',
+    '/api/v1/customer/send-otp',
+    '/api/v1/customer/verify-otp',
+  ],
+  credentialLimiter,
+);
 
 // Body parser
 app.use(express.json({ limit: '10kb' }));

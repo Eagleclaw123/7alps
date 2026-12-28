@@ -73,7 +73,16 @@ const columns = [
   {
     key: "status",
     header: "Status",
-    render: (q) => <Badge value={q.status} styles={STATUS_STYLES} />,
+    render: (q) => (
+      <>
+        <Badge value={q.status} styles={STATUS_STYLES} />
+        {q.status === "Rejected" && q.rejectionReason && (
+          <span className="mt-1 block text-xs text-gray-500">
+            {q.rejectionReason}
+          </span>
+        )}
+      </>
+    ),
   },
 ];
 

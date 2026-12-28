@@ -56,6 +56,9 @@ adminSchema.pre('save', async function () {
   if (!this.isModified('password')) return;
   this.password = await bcrypt.hash(this.password, 12);
   this.passwordConfirm = undefined;
+  // Signs out existing sessions (see changedPasswordAfter). A second earlier so
+  // the token issued right after this save is still valid.
+  if (!this.isNew) this.passwordChangedAt = new Date(Date.now() - 1000);
 });
 
 // Check if password is correct

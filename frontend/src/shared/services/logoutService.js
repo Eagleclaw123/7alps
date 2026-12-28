@@ -11,7 +11,12 @@ const LOGOUT_BY_ROLE = {
 export const handleLogout = async (role, navigate) => {
   try {
     const logoutRequest = LOGOUT_BY_ROLE[role];
-    if (logoutRequest) await logoutRequest();
+    try {
+      if (logoutRequest) await logoutRequest();
+    } catch (error) {
+      // 401 means the session has already ended, so there's nothing to log out of.
+      if (error.response?.status !== 401) throw error;
+    }
 
     localStorage.removeItem("user");
 

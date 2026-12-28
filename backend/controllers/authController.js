@@ -139,7 +139,13 @@ exports.signupVerifyOTP = catchAsync(async (req, res, next) => {
 
   signupOTPs.delete(email);
 
-  createSendToken(newAdmin, 201, res, { message: 'Account created successfully!' });
+  newAdmin.password = undefined;
+
+  // No login cookie here: it would replace the SuperAdmin's own session.
+  res.status(201).json({
+    status: 'success',
+    data: { user: newAdmin, message: 'Account created successfully!' },
+  });
 });
 
 // Signup - Resend OTP
@@ -252,9 +258,13 @@ exports.protect = catchAsync(async (req, res, next) => {
 
   const decoded = await promisify(jwt.verify)(token, process.env.JWT_SECRET);
 
-  const currentUser = await Admin.findById(decoded.id);
+  const currentUser = await Admin.findById(decoded.id).select('+active');
   if (!currentUser) {
     return next(new AppError('The user belonging to this token no longer exists.', 401));
+  }
+
+  if (!currentUser.active) {
+    return next(new AppError('Your account has been deactivated.', 401));
   }
 
   if (currentUser.changedPasswordAfter(decoded.iat)) {

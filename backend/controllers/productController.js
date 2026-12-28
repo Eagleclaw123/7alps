@@ -210,3 +210,12 @@ exports.decrementVariantStock = async (productId, variantLabel, quantity, sessio
 
   return product;
 };
+
+// Reverse of decrementVariantStock, for cancelled orders. Quietly does nothing
+// if the product or variant has since been removed from the catalog.
+exports.restoreVariantStock = async (productId, variantLabel, quantity, session) => {
+  await Product.updateOne(
+    { _id: productId, 'variants.label': variantLabel },
+    { $inc: { 'variants.$.stock': quantity, orderCount: -quantity } },
+  ).session(session || null);
+};

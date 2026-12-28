@@ -68,14 +68,19 @@ exports.createCategory = catchAsync(async (req, res, next) => {
 exports.updateCategory = catchAsync(async (req, res, next) => {
   const { name, description, image, active } = req.body;
 
-  const category = await Category.findByIdAndUpdate(
-    req.params.id,
-    { name, description, image, active },
-    { new: true, runValidators: true },
-  );
-
+  const category = await Category.findById(req.params.id);
   if (!category) {
     return next(new AppError('No category found with that ID', 404));
+  }
+
+  const previousName = category.name;
+  category.set({ name, description, image, active });
+  await category.save();
+
+  // Products store their category by name, so a rename has to follow through
+  // or they'd be left pointing at a category that no longer exists.
+  if (category.name !== previousName) {
+    await Product.updateMany({ category: previousName }, { category: category.name });
   }
 
   res.status(200).json({ status: 'success', data: { category } });

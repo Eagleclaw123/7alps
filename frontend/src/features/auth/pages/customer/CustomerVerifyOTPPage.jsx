@@ -79,7 +79,8 @@ const CustomerVerifyOTPPage = () => {
       await dispatch(mergeGuestCartOnLogin());
 
       const destination = from ? `${from.pathname}${from.search || ""}` : "/";
-      navigate(destination, { replace: true });
+      // `from.state` carries a Buy Now item through login.
+      navigate(destination, { replace: true, state: from?.state });
     } catch (error) {
       alert(error.response?.data?.message || "Invalid OTP. Please try again.");
     } finally {

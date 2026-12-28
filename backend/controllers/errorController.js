@@ -38,6 +38,15 @@ const handleValidationErrorDB = (err) => {
   return new AppError(message, 400);
 };
 
+// Upload limits (utils/upload.js) — otherwise these surface as a generic 500.
+const handleUploadError = (err) => {
+  const messages = {
+    LIMIT_FILE_SIZE: 'Each image must be 5MB or smaller.',
+    LIMIT_UNEXPECTED_FILE: 'You can upload at most 8 images per product.',
+  };
+  return new AppError(messages[err.code] || err.message, 400);
+};
+
 const handleJWTError = () =>
   new AppError('Invalid token. Please log in again.', 401);
 
@@ -79,6 +88,7 @@ module.exports = (err, req, res, next) => {
   if (error.code === 11000) error = handleDuplicateFieldsDB(error);
   if (error.name === 'ValidationError')
     error = handleValidationErrorDB(error);
+  if (error.name === 'MulterError') error = handleUploadError(error);
   if (error.name === 'JsonWebTokenError') error = handleJWTError();
   if (error.name === 'TokenExpiredError') error = handleJWTExpiredError();
 

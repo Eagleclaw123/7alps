@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { FiMail, FiClock, FiCheckCircle, FiTrash2 } from "react-icons/fi";
 import StatCard from "../../../shared/dashboard/components/StatCard";
+import ExpandableText from "../../../shared/dashboard/components/ExpandableText";
 import DataTable from "../../../shared/dashboard/components/DataTable";
 import {
   getAllContacts,
@@ -39,6 +40,7 @@ const Contacts = () => {
   };
 
   const handleDelete = async (id) => {
+    if (!window.confirm("Delete this submission? This can't be undone.")) return;
     await deleteContact(id);
     setContacts((prev) => prev.filter((c) => c._id !== id));
   };
@@ -72,8 +74,7 @@ const Contacts = () => {
     {
       key: "message",
       header: "Message",
-      render: (c) =>
-        c.message ? (c.message.length > 60 ? `${c.message.slice(0, 60)}…` : c.message) : "—",
+      render: (c) => <ExpandableText text={c.message} />,
     },
     {
       key: "createdAt",

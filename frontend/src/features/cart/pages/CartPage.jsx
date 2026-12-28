@@ -2,9 +2,9 @@ import CartFooter from "../components/CartFooter";
 import CartList from "../components/CartList";
 import OrderSummary from "../components/OrderSummary";
 
+import { useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
-import { motion } from "framer-motion";
 
 import {
   updateQuantity,
@@ -26,17 +26,21 @@ const CartPage = () => {
   const subtotal = useSelector(selectSubtotal);
   const itemCount = useSelector(selectCartCount);
   const customer = useSelector(selectCustomer);
+  const [cartError, setCartError] = useState("");
 
   const handleUpdateQuantity = (id, delta) => {
     const { productId, variantLabel } = parseItemId(id);
 
+    setCartError("");
     dispatch(
       updateQuantity({
         productId,
         variantLabel,
         type: delta > 0 ? "increase" : "decrease",
       }),
-    );
+    )
+      .unwrap()
+      .catch(setCartError);
   };
 
   const removeItemFromCart = (id) => {
@@ -73,6 +77,15 @@ const CartPage = () => {
           {/* Delivery / count */}
           <OrderSummary itemCount={itemCount} />
 
+          {cartError && (
+            <p
+              role="alert"
+              className="mt-4 font-manrope text-sm text-[#C56B4E]"
+            >
+              {cartError}
+            </p>
+          )}
+
           {/* Products */}
           <CartList
             items={items}
@@ -85,7 +98,11 @@ const CartPage = () => {
             <CartFooter
               subtotal={subtotal}
               onCheckout={() =>
-                navigate(customer ? "/checkout" : "/customer/login")
+                customer
+                  ? navigate("/checkout")
+                  : navigate("/customer/login", {
+                      state: { from: { pathname: "/checkout" } },
+                    })
               }
             />
           )}

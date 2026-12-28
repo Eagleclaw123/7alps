@@ -26,6 +26,7 @@ router
 router.get('/orders', orderController.getAllOrders);
 router.get('/orders/:id', orderController.getOrder);
 router.patch('/orders/:id/status', orderController.updateOrderStatus);
+router.patch('/orders/:id/payment-status', orderController.updatePaymentStatus);
 
 router.get('/quotes', quoteController.getAllQuotes);
 router.get('/quotes/:id', quoteController.getQuote);
@@ -61,6 +62,10 @@ router.get('/newsletter', newsletterController.getAllSubscribers);
 router.get('/support-tickets', supportTicketController.getAllSupportTickets);
 router.patch('/support-tickets/:id/status', supportTicketController.updateSupportTicketStatus);
 router.delete('/support-tickets/:id', supportTicketController.deleteSupportTicket);
+
+// Managing admin accounts is SuperAdmin-only — otherwise any admin could
+// promote themselves or deactivate the others.
+router.use(authController.restrictTo('SuperAdmin'));
 
 router.get('/', adminController.getAllAdmins);
 router.get('/:id', adminController.getAdmin);

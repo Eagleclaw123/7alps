@@ -98,7 +98,8 @@ const OrderTrackingBar = ({ order }) => {
   );
 
   const timeForStep = (stepKey) => {
-    const fromHistory = order.statusHistory?.find(
+    // The latest entry, in case the order was moved back and forth.
+    const fromHistory = order.statusHistory?.findLast(
       (entry) => entry.status === stepKey,
     )?.timestamp;
 
@@ -803,7 +804,6 @@ const CustomerOrders = () => {
                                 {order.shippingAddress?.city},{" "}
                                 {order.shippingAddress?.state}
                                 <br />
-                                {order.shippingAddress?.country} -{" "}
                                 {order.shippingAddress?.pincode}
                               </span>
                             </div>

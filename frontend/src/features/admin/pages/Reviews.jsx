@@ -75,6 +75,7 @@ const Reviews = () => {
   };
 
   const removeReview = async (id) => {
+    if (!window.confirm("Delete this review? This can't be undone.")) return;
     await deleteReview(id);
     setReviews((prev) => prev.filter((r) => r._id !== id));
   };

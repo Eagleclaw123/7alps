@@ -144,6 +144,7 @@ const Coupons = () => {
   };
 
   const handleDelete = async (coupon) => {
+    if (!window.confirm(`Delete the coupon "${coupon.code}"?`)) return;
     try {
       await deleteCoupon(coupon._id);
       loadCoupons();

@@ -2,12 +2,30 @@ const Cart = require('../models/cartModel');
 const Product = require('../models/productModel');
 const catchAsync = require('../utils/catchAsync');
 const AppError = require('../utils/appError');
+const { parseQuantity } = require('../utils/quantity');
 
 const FREE_SHIPPING_THRESHOLD = 999;
 const SHIPPING_FEE = 99;
 
 const findVariant = (product, variantLabel) =>
   product.variants.find((v) => v.label === variantLabel);
+
+// Populates the cart and drops lines that can no longer be bought (product
+// deleted or deactivated, or variant removed). Checkout rejects the whole order
+// over such a line, and the customer can't always see it to remove it.
+const populateCart = async (cart) => {
+  await cart.populate('items.product');
+
+  const available = cart.items.filter(
+    (item) => item.product?.active && findVariant(item.product, item.variantLabel),
+  );
+
+  if (available.length !== cart.items.length) {
+    cart.items = available;
+    await cart.save();
+    await cart.populate('items.product');
+  }
+};
 
 // Builds the response payload with live pricing looked up from each item's
 // product/variant, so the cart is never out of sync with catalog changes.
@@ -56,7 +74,7 @@ const getOrCreateCart = async (customerId) => {
 // GET /api/v1/customer/cart
 exports.getCart = catchAsync(async (req, res, next) => {
   const cart = await getOrCreateCart(req.customer._id);
-  await cart.populate('items.product');
+  await populateCart(cart);
 
   const payload = await buildCartResponse(cart);
 
@@ -77,7 +95,7 @@ exports.addItem = catchAsync(async (req, res, next) => {
   const variant = findVariant(product, variantLabel);
   if (!variant) return next(new AppError(`Variant "${variantLabel}" not found`, 400));
 
-  const qtyToAdd = Number(quantity) > 0 ? Number(quantity) : 1;
+  const qtyToAdd = quantity === undefined ? 1 : parseQuantity(quantity);
 
   const cart = await getOrCreateCart(req.customer._id);
   const existing = cart.items.find(
@@ -96,7 +114,7 @@ exports.addItem = catchAsync(async (req, res, next) => {
   }
 
   await cart.save();
-  await cart.populate('items.product');
+  await populateCart(cart);
 
   const payload = await buildCartResponse(cart);
   res.status(200).json({ status: 'success', data: { cart: payload } });
@@ -136,7 +154,7 @@ exports.updateItemQuantity = catchAsync(async (req, res, next) => {
   }
 
   await cart.save();
-  await cart.populate('items.product');
+  await populateCart(cart);
 
   const payload = await buildCartResponse(cart);
   res.status(200).json({ status: 'success', data: { cart: payload } });
@@ -154,7 +172,7 @@ exports.removeItem = catchAsync(async (req, res, next) => {
   );
 
   await cart.save();
-  await cart.populate('items.product');
+  await populateCart(cart);
 
   const payload = await buildCartResponse(cart);
   res.status(200).json({ status: 'success', data: { cart: payload } });

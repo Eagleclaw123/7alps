@@ -67,7 +67,7 @@ Server + DB health check. No auth required.
 
 ### POST `/auth/signup/send-otp`
 
-Step 1 of admin signup. Sends OTP to email. No auth required.
+🔒 SuperAdmin only. Step 1 of creating an admin account. Sends OTP to email.
 
 **Body:**
 
@@ -86,7 +86,7 @@ Step 1 of admin signup. Sends OTP to email. No auth required.
 
 ### POST `/auth/signup/verify-otp`
 
-Step 2 of admin signup. Verifies OTP and creates account. No auth required.
+🔒 SuperAdmin only. Step 2: verifies OTP and creates the account.
 
 **Body:**
 
@@ -99,13 +99,13 @@ Step 2 of admin signup. Verifies OTP and creates account. No auth required.
 }
 ```
 
-**Response `201`:** Same shape as login response.
+**Response `201`:** `{ "status": "success", "data": { "user": {...} } }` (does not log in as the new admin).
 
 ---
 
 ### POST `/auth/signup/resend-otp`
 
-Resend signup OTP. No auth required.
+🔒 SuperAdmin only. Resend signup OTP.
 
 **Body:** `{ "email": "string" }`  
 **Response `200`:** `{ "status": "success", "message": "New OTP sent to email." }`
@@ -216,7 +216,7 @@ Returns all orders across all customers, newest first, with the customer's name/
 
 ### GET `/admin/orders/:id`
 
-Get a single order by ID (admin view).
+Get a single order by ID (admin view), with the customer or B2B member and quote populated.
 
 **Response `200`:** `{ "status": "success", "data": { "order": {...} } }`
 
@@ -224,9 +224,19 @@ Get a single order by ID (admin view).
 
 ### PATCH `/admin/orders/:id/status`
 
-Update an order's fulfillment status.
+Update an order's fulfillment status. Cancelling returns the items to stock; re-opening a
+cancelled order takes them out again. Each change is recorded in `statusHistory`.
 
 **Body:** `{ "status": "Confirmed | Processing | Shipped | Delivered | Cancelled" }`  
+**Response `200`:** `{ "status": "success", "data": { "order": {...} } }`
+
+---
+
+### PATCH `/admin/orders/:id/payment-status`
+
+Record whether payment was collected. Not allowed for Razorpay orders, which are verified automatically.
+
+**Body:** `{ "paymentStatus": "Pending | Paid" }`  
 **Response `200`:** `{ "status": "success", "data": { "order": {...} } }`
 
 ---

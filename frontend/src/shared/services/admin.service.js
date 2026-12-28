@@ -62,6 +62,10 @@ export const updateOrderStatus = (id, status) => {
   return api.patch(`/admin/orders/${id}/status`, { status });
 };
 
+export const updateOrderPaymentStatus = (id, paymentStatus) => {
+  return api.patch(`/admin/orders/${id}/payment-status`, { paymentStatus });
+};
+
 // ── Customers ─────────────────────────────────────────────────────────────────
 
 export const getCustomers = () => {

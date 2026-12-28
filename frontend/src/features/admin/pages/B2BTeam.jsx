@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   FiPlus,
   FiCheck,
@@ -445,8 +446,17 @@ const QuotesTab = () => {
           >
             Review
           </button>
+        ) : q.order ? (
+          <Link
+            to={`/admin/orders/${q.order}`}
+            className="whitespace-nowrap text-xs font-medium text-[#047B22] hover:underline"
+          >
+            View order
+          </Link>
         ) : (
-          <span className="text-xs text-gray-400">Reviewed</span>
+          <span className="text-xs text-gray-400">
+            {q.rejectionReason || "Reviewed"}
+          </span>
         ),
     },
   ];
@@ -487,10 +497,24 @@ const QuotesTab = () => {
                 Review quote — {selectedQuote.b2bMember?.name}
               </h2>
               <p className="text-sm text-gray-500">
-                {selectedQuote.buyerBusinessName} ·{" "}
-                {selectedQuote.shippingAddress?.city},{" "}
-                {selectedQuote.shippingAddress?.state}
+                {selectedQuote.buyerBusinessName} · Deliver to{" "}
+                {[
+                  selectedQuote.shippingAddress?.name,
+                  selectedQuote.shippingAddress?.line1,
+                  selectedQuote.shippingAddress?.line2,
+                  selectedQuote.shippingAddress?.city,
+                  selectedQuote.shippingAddress?.state,
+                  selectedQuote.shippingAddress?.pincode,
+                ]
+                  .filter(Boolean)
+                  .join(", ")}{" "}
+                · {selectedQuote.shippingAddress?.phone}
               </p>
+              {selectedQuote.notes && (
+                <p className="mt-1 text-sm text-gray-500">
+                  Notes: {selectedQuote.notes}
+                </p>
+              )}
             </div>
             <button
               onClick={closeReview}
@@ -514,7 +538,7 @@ const QuotesTab = () => {
                   <label className="text-xs text-gray-400">Qty</label>
                   <input
                     type="number"
-                    min={1}
+                    min={10}
                     value={item.quantity}
                     onChange={(e) =>
                       updateItem(index, "quantity", e.target.value)

@@ -89,6 +89,9 @@ const Catalog = lazy(() => import("../../features/b2b/pages/Catalog"));
 const Dashboard = lazy(() => import("../../features/admin/pages/Dashboard"));
 const Products = lazy(() => import("../../features/admin/pages/Products"));
 const Orders = lazy(() => import("../../features/admin/pages/Orders"));
+const OrderDetails = lazy(
+  () => import("../../features/admin/pages/OrderDetails"),
+);
 const Customers = lazy(() => import("../../features/admin/pages/Customers"));
 const Categories = lazy(() => import("../../features/admin/pages/Categories"));
 const Coupons = lazy(() => import("../../features/admin/pages/Coupons"));
@@ -174,6 +177,7 @@ const AppRoutes = () => {
           <Route index element={<Dashboard />} />
           <Route path="products" element={<Products />} />
           <Route path="orders" element={<Orders />} />
+          <Route path="orders/:id" element={<OrderDetails />} />
           <Route path="customers" element={<Customers />} />
           <Route path="categories" element={<Categories />} />
           <Route path="coupons" element={<Coupons />} />

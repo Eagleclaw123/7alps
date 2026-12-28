@@ -112,6 +112,7 @@ const Categories = () => {
   };
 
   const handleDelete = async (cat) => {
+    if (!window.confirm(`Delete the category "${cat.name}"?`)) return;
     try {
       await deleteCategory(cat._id);
       loadCategories();

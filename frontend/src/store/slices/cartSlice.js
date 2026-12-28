@@ -64,6 +64,18 @@ const initialState = {
   status: "idle",
 };
 
+// Lets components show the server's reason (e.g. "Only 3 unit(s) available")
+// instead of axios's "Request failed with status code 400".
+const withServerMessage = (payloadCreator) => async (arg, thunkApi) => {
+  try {
+    return await payloadCreator(arg, thunkApi);
+  } catch (error) {
+    return thunkApi.rejectWithValue(
+      error.response?.data?.message || "Unable to update your cart.",
+    );
+  }
+};
+
 // Loads the cart: server-backed for a logged-in customer, localStorage otherwise.
 export const fetchCart = createAsyncThunk("cart/fetch", async () => {
   if (!isLoggedIn()) return loadGuestCart();
@@ -73,7 +85,7 @@ export const fetchCart = createAsyncThunk("cart/fetch", async () => {
 
 export const addToCart = createAsyncThunk(
   "cart/addItem",
-  async (
+  withServerMessage(async (
     { productId, variantLabel, quantity = 1, name, image, category, price },
     { getState },
   ) => {
@@ -107,12 +119,12 @@ export const addToCart = createAsyncThunk(
     }
     persistGuestCart(items);
     return items;
-  },
+  }),
 );
 
 export const updateQuantity = createAsyncThunk(
   "cart/updateQuantity",
-  async ({ productId, variantLabel, type }, { getState }) => {
+  withServerMessage(async ({ productId, variantLabel, type }, { getState }) => {
     if (isLoggedIn()) {
       const { data } = await updateCartItemQuantity(
         productId,
@@ -144,7 +156,7 @@ export const updateQuantity = createAsyncThunk(
 
     persistGuestCart(items);
     return items;
-  },
+  }),
 );
 
 export const removeCartItemAsync = createAsyncThunk(
@@ -179,7 +191,12 @@ export const mergeGuestCartOnLogin = createAsyncThunk(
     const guestItems = loadGuestCart();
 
     for (const item of guestItems) {
-      await addCartItem(item.productId, item.variantLabel, item.quantity);
+      try {
+        await addCartItem(item.productId, item.variantLabel, item.quantity);
+      } catch (error) {
+        // One item that's sold out or gone must not stop the rest from merging.
+        console.error("Could not move item to cart:", item.name, error);
+      }
     }
 
     persistGuestCart([]);
