@@ -2,6 +2,8 @@ const Admin = require('../models/adminModel');
 const Customer = require('../models/customerModel');
 const Order = require('../models/orderModel');
 const Product = require('../models/productModel');
+const Cart = require('../models/cartModel');
+const Review = require('../models/reviewModel');
 const catchAsync = require('../utils/catchAsync');
 const AppError = require('../utils/appError');
 
@@ -111,4 +113,61 @@ exports.getAllCustomers = catchAsync(async (req, res, next) => {
     results: customersWithStats.length,
     data: { customers: customersWithStats },
   });
+});
+
+// Copies the admin-editable fields onto a customer. A blank mobile is stored as
+// "not set" (never "") because the unique index would treat "" as a real value;
+// the customer is asked for it the next time they log in.
+const applyCustomerFields = (customer, body) => {
+  ['name', 'email', 'active'].forEach((field) => {
+    if (body[field] !== undefined) customer[field] = body[field];
+  });
+  if (body.mobile !== undefined) customer.mobile = String(body.mobile || '').trim() || undefined;
+};
+
+// POST /api/v1/admin/customers
+// No password: customers sign in with a code sent to this email address.
+exports.createCustomer = catchAsync(async (req, res, next) => {
+  const customer = new Customer();
+  applyCustomerFields(customer, req.body);
+  await customer.save();
+
+  res.status(201).json({ status: 'success', data: { customer } });
+});
+
+// PATCH /api/v1/admin/customers/:id
+exports.updateCustomer = catchAsync(async (req, res, next) => {
+  const customer = await Customer.findById(req.params.id).select('+active');
+  if (!customer) return next(new AppError('No customer found with that ID', 404));
+
+  applyCustomerFields(customer, req.body);
+  await customer.save();
+
+  res.status(200).json({ status: 'success', data: { customer } });
+});
+
+// DELETE /api/v1/admin/customers/:id
+// A customer with any orders (cancelled ones included) can't be removed, since
+// those orders would lose the record of who placed them.
+exports.deleteCustomer = catchAsync(async (req, res, next) => {
+  const customer = await Customer.findById(req.params.id);
+  if (!customer) return next(new AppError('No customer found with that ID', 404));
+
+  const orderCount = await Order.countDocuments({ customer: customer._id });
+  if (orderCount > 0) {
+    return next(
+      new AppError(
+        `${customer.name} has ${orderCount} order(s) on record, including any cancelled ones, so they can't be deleted. Deactivate them instead.`,
+        400,
+      ),
+    );
+  }
+
+  await Promise.all([
+    Cart.deleteOne({ customer: customer._id }),
+    Review.deleteMany({ customer: customer._id }),
+  ]);
+  await customer.deleteOne();
+
+  res.status(204).json({ status: 'success', data: null });
 });

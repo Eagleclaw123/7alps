@@ -9,6 +9,7 @@ const handleCastErrorDB = (err) => {
 const FRIENDLY_FIELD_NAMES = {
   email: 'email address',
   phone: 'phone number',
+  mobile: 'mobile number',
   name: 'name',
   slug: 'name',
   sku: 'SKU',

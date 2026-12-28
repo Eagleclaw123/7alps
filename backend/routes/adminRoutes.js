@@ -48,7 +48,11 @@ router.get('/contacts', contactController.getAllContacts);
 router.patch('/contacts/:id/status', contactController.updateContactStatus);
 router.delete('/contacts/:id', contactController.deleteContact);
 
-router.get('/customers', adminController.getAllCustomers);
+router.route('/customers').get(adminController.getAllCustomers).post(adminController.createCustomer);
+router
+  .route('/customers/:id')
+  .patch(adminController.updateCustomer)
+  .delete(adminController.deleteCustomer);
 
 router.route('/coupons').get(couponController.getAllCoupons).post(couponController.createCoupon);
 router

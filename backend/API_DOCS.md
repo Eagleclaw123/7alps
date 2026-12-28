@@ -206,6 +206,15 @@ Soft-delete (sets `active: false`).
 
 ---
 
+### `/admin/customers`
+
+- `GET /admin/customers`: all customers, with `totalOrders` and `totalSpent` (cancelled orders excluded).
+- `POST /admin/customers`: `{ "name", "email", "mobile"? }`. No password; customers log in by email OTP.
+- `PATCH /admin/customers/:id`: any of `{ "name", "email", "mobile", "active" }`. Inactive customers can't log in.
+- `DELETE /admin/customers/:id`: `204`, also removes their cart and reviews. `400` if they have any orders.
+
+---
+
 ### GET `/admin/orders`
 
 Returns all orders across all customers, newest first, with the customer's name/mobile populated.

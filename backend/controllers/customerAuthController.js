@@ -61,7 +61,10 @@ exports.sendOTP = catchAsync(async (req, res, next) => {
 
   const normalizedEmail = email.toLowerCase().trim();
 
-  const existingCustomer = await Customer.findOne({ email: normalizedEmail });
+  const existingCustomer = await Customer.findOne({ email: normalizedEmail }).select('+active');
+  if (existingCustomer && !existingCustomer.active) {
+    return next(new AppError('Your account has been deactivated. Please contact support.', 403));
+  }
   if (!existingCustomer && !name) {
     return next(new AppError('Please provide your name to create an account', 400));
   }
@@ -127,7 +130,10 @@ exports.verifyOTP = catchAsync(async (req, res, next) => {
 
   otpStore.delete(normalizedEmail);
 
-  let customer = await Customer.findOne({ email: normalizedEmail });
+  let customer = await Customer.findOne({ email: normalizedEmail }).select('+active');
+  if (customer && !customer.active) {
+    return next(new AppError('Your account has been deactivated. Please contact support.', 403));
+  }
 
   if (!customer) {
     customer = await Customer.create({ email: normalizedEmail, name: record.name });
@@ -188,9 +194,12 @@ exports.completeMobile = catchAsync(async (req, res, next) => {
     return next(new AppError('This mobile number is already registered.', 400));
   }
 
-  const customer = await Customer.findById(decoded.id);
+  const customer = await Customer.findById(decoded.id).select('+active');
   if (!customer) {
     return next(new AppError('Account not found. Please sign up again.', 404));
+  }
+  if (!customer.active) {
+    return next(new AppError('Your account has been deactivated. Please contact support.', 403));
   }
 
   customer.mobile = mobile;

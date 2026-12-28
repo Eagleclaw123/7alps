@@ -72,6 +72,18 @@ export const getCustomers = () => {
   return api.get("/admin/customers");
 };
 
+export const createCustomer = (payload) => {
+  return api.post("/admin/customers", payload);
+};
+
+export const updateCustomer = (id, payload) => {
+  return api.patch(`/admin/customers/${id}`, payload);
+};
+
+export const deleteCustomer = (id) => {
+  return api.delete(`/admin/customers/${id}`);
+};
+
 // ── Support tickets ───────────────────────────────────────────────────────────
 
 export const getSupportTickets = (params) => {
