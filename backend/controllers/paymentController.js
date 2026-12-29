@@ -62,7 +62,7 @@ exports.createRazorpayOrder = catchAsync(async (req, res, next) => {
   // The coupon is re-validated in verifyRazorpayPayment too; pricing here
   // decides how much the customer is charged.
   const itemsTotal = await calculateItemsTotal(req.customer._id, items);
-  const { totalAmount } = await priceOrder({ customerId: req.customer._id, itemsTotal, couponCode });
+  const { totalAmount, shippingFee } = await priceOrder({ customerId: req.customer._id, itemsTotal, couponCode });
 
   const razorpay = getRazorpayInstance();
   const razorpayOrder = await callRazorpay(() =>
@@ -72,7 +72,7 @@ exports.createRazorpayOrder = catchAsync(async (req, res, next) => {
       // Razorpay caps `receipt` at 40 chars — keep it short but still traceable.
       receipt: `c_${req.customer._id.toString().slice(-10)}_${Date.now()}`,
       // Checked again in verifyRazorpayPayment.
-      notes: { customerId: req.customer._id.toString() },
+      notes: { customerId: req.customer._id.toString(), shippingFee: String(shippingFee) },
     }),
   );
 
@@ -136,6 +136,10 @@ exports.verifyRazorpayPayment = catchAsync(async (req, res, next) => {
     return next(new AppError('This payment belongs to a different account.', 400));
   }
 
+  // Honour the shipping fee this payment was priced with, even if the admin has
+  // changed it since.
+  const quotedShippingFee = razorpayOrder.notes?.shippingFee;
+
   const session = await mongoose.startSession();
   let order;
 
@@ -145,6 +149,7 @@ exports.verifyRazorpayPayment = catchAsync(async (req, res, next) => {
     razorpayOrderId,
     razorpayPaymentId,
     razorpaySignature,
+    ...(quotedShippingFee !== undefined ? { shippingFee: Number(quotedShippingFee) } : {}),
   };
 
   try {

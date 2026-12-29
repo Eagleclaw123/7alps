@@ -6,9 +6,7 @@ import {
   clearCart,
   selectCartItems,
   selectCartStatus,
-  selectShipping,
   selectSubtotal,
-  selectTotal,
 } from "../../../store/slices/cartSlice";
 
 import { selectCustomer } from "../../../store/slices/authSlice";
@@ -116,9 +114,6 @@ const underlineInput = (hasError) =>
       : "border-[#D8CCC0] focus:border-[#C56B4E]"
   }`;
 
-const FREE_SHIPPING_THRESHOLD = 999;
-const SHIPPING_FEE = 99;
-
 // Short label for an offer in the "Available offers" list.
 const describeOffer = (offer, subtotal) => {
   if (!offer.usable) return "Already used";
@@ -147,8 +142,6 @@ const CheckoutPage = () => {
   const cartItems = useSelector(selectCartItems);
   const cartStatus = useSelector(selectCartStatus);
   const cartSubtotal = useSelector(selectSubtotal);
-  const cartShipping = useSelector(selectShipping);
-  const cartTotal = useSelector(selectTotal);
 
   const displayItems = isBuyNow ? buyNowItems : cartItems;
 
@@ -159,11 +152,14 @@ const CheckoutPage = () => {
       )
     : cartSubtotal;
 
-  const shipping = isBuyNow
-    ? subtotal > 0 && subtotal <= FREE_SHIPPING_THRESHOLD
-      ? SHIPPING_FEE
-      : 0
-    : cartShipping;
+  // Admin-configured, so unknown until loaded. The order can't be placed before
+  // then: the customer must see the real total first.
+  const [shippingRates, setShippingRates] = useState(null);
+  const [ratesError, setRatesError] = useState(false);
+
+  const hasFreeShipping =
+    shippingRates?.freeAbove != null && subtotal > shippingRates.freeAbove;
+  const shipping = !shippingRates || hasFreeShipping ? 0 : shippingRates.fee;
 
   const [address, setAddress] = useState(initialAddress);
   const [paymentMethod, setPaymentMethod] = useState("COD");
@@ -192,7 +188,7 @@ const CheckoutPage = () => {
   const [availableCoupons, setAvailableCoupons] = useState([]);
 
   const discount = appliedCoupon?.discountAmount || 0;
-  const total = (isBuyNow ? subtotal + shipping : cartTotal) - discount;
+  const total = subtotal + shipping - discount;
 
   /*
    * Admin-configured serviceable states and COD availability — fetched once
@@ -207,6 +203,11 @@ const CheckoutPage = () => {
           states: data?.data?.serviceableStates || [],
         });
 
+        setShippingRates({
+          fee: data.data.shippingFee,
+          freeAbove: data.data.freeShippingAbove,
+        });
+
         const codAllowed = data?.data?.codEnabled !== false;
         setCodEnabled(codAllowed);
 
@@ -214,7 +215,7 @@ const CheckoutPage = () => {
           setPaymentMethod("Razorpay");
         }
       })
-      .catch(() => {});
+      .catch(() => setRatesError(true));
   }, []);
 
   useEffect(() => {
@@ -1075,7 +1076,13 @@ const CheckoutPage = () => {
                             : "text-[#211B17]"
                         }
                       >
-                        {shipping === 0 ? "FREE" : `₹${shipping}`}
+                        {!shippingRates
+                          ? ratesError
+                            ? "Unavailable"
+                            : "Calculating..."
+                          : shipping === 0
+                            ? "FREE"
+                            : `₹${shipping.toLocaleString()}`}
                       </span>
                     </div>
 
@@ -1112,12 +1119,24 @@ const CheckoutPage = () => {
                     </span>
                   </div>
 
+                  {ratesError && (
+                    <p
+                      role="alert"
+                      className="mt-5 font-manrope text-xs leading-5 text-[#C56B4E]"
+                    >
+                      We couldn&apos;t load the delivery charges. Please refresh
+                      the page to place your order.
+                    </p>
+                  )}
+
                   {/* SUBMIT */}
 
                   <button
                     type="submit"
                     form="checkout-form"
-                    disabled={submitting || showUnserviceableBanner}
+                    disabled={
+                      submitting || showUnserviceableBanner || !shippingRates
+                    }
                     className="group mt-7 flex w-full items-center justify-between bg-[#211B17] px-5 py-4 font-manrope text-sm font-medium text-[#F4EDE2] transition-colors hover:bg-[#C56B4E] disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     <span>

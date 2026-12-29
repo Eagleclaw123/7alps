@@ -2,10 +2,9 @@ const Cart = require('../models/cartModel');
 const Product = require('../models/productModel');
 const catchAsync = require('../utils/catchAsync');
 const AppError = require('../utils/appError');
+const Settings = require('../models/settingsModel');
+const { calculateShippingFee } = require('../utils/shipping');
 const { parseQuantity } = require('../utils/quantity');
-
-const FREE_SHIPPING_THRESHOLD = 999;
-const SHIPPING_FEE = 99;
 
 const findVariant = (product, variantLabel) =>
   product.variants.find((v) => v.label === variantLabel);
@@ -53,7 +52,7 @@ const buildCartResponse = async (cart) => {
   }
 
   const subtotal = items.reduce((sum, item) => sum + item.subtotal, 0);
-  const shipping = items.length && subtotal <= FREE_SHIPPING_THRESHOLD ? SHIPPING_FEE : 0;
+  const shipping = items.length ? calculateShippingFee(subtotal, await Settings.getSingleton()) : 0;
   const total = subtotal + shipping;
 
   return {

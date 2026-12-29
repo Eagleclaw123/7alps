@@ -9,6 +9,7 @@ const AppError = require('../utils/appError');
 const { decrementVariantStock, restoreVariantStock } = require('./productController');
 const { assertStateServiceable } = require('../utils/serviceability');
 const { resolveCoupon, toOrderSnapshot } = require('../utils/coupon');
+const { calculateShippingFee } = require('../utils/shipping');
 const { parseQuantity } = require('../utils/quantity');
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -19,9 +20,6 @@ exports.getExpectedDeliveryDate = async () => {
   const settings = await Settings.getSingleton();
   return new Date(Date.now() + settings.expectedDeliveryDays * MS_PER_DAY);
 };
-
-const FREE_SHIPPING_THRESHOLD = 999;
-const SHIPPING_FEE = 99;
 
 const REQUIRED_ADDRESS_FIELDS = ['name', 'phone', 'line1', 'city', 'state', 'pincode'];
 
@@ -71,9 +69,12 @@ exports.calculateItemsTotal = async (customerId, items) => {
 // Shared by every payment path: applies the optional coupon to the items
 // total, then adds shipping. Free shipping is judged on the pre-discount items
 // total, so using a coupon never costs the customer their free delivery.
-// Pass `session` when calling inside a transaction.
-exports.priceOrder = async ({ customerId, itemsTotal, couponCode, session }) => {
-  const shippingFee = itemsTotal <= FREE_SHIPPING_THRESHOLD ? SHIPPING_FEE : 0;
+// Pass `session` when calling inside a transaction, and `quotedShippingFee` when
+// the customer has already paid based on a fee, so that a settings change made
+// in the meantime doesn't alter it.
+exports.priceOrder = async ({ customerId, itemsTotal, couponCode, session, quotedShippingFee }) => {
+  const shippingFee =
+    quotedShippingFee ?? calculateShippingFee(itemsTotal, await Settings.getSingleton());
 
   if (!couponCode) {
     return { shippingFee, discountAmount: 0, coupon: null, totalAmount: itemsTotal + shippingFee };
@@ -125,7 +126,13 @@ exports.buildOrderFromCart = async (customerId, shippingAddress, session, paymen
   }
 
   const itemsTotal = orderItems.reduce((sum, item) => sum + item.subtotal, 0);
-  const pricing = await exports.priceOrder({ customerId, itemsTotal, couponCode, session });
+  const pricing = await exports.priceOrder({
+    customerId,
+    itemsTotal,
+    couponCode,
+    session,
+    quotedShippingFee: paymentFields.shippingFee,
+  });
   const expectedDeliveryDate = await exports.getExpectedDeliveryDate();
 
   const created = await Order.create(
@@ -196,7 +203,13 @@ exports.buildOrderFromItems = async (customerId, shippingAddress, items, session
   }
 
   const itemsTotal = orderItems.reduce((sum, item) => sum + item.subtotal, 0);
-  const pricing = await exports.priceOrder({ customerId, itemsTotal, couponCode, session });
+  const pricing = await exports.priceOrder({
+    customerId,
+    itemsTotal,
+    couponCode,
+    session,
+    quotedShippingFee: paymentFields.shippingFee,
+  });
   const expectedDeliveryDate = await exports.getExpectedDeliveryDate();
 
   const created = await Order.create(

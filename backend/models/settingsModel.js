@@ -20,6 +20,18 @@ const settingsSchema = new mongoose.Schema(
       type: [String],
       default: [],
     },
+    // Charged on customer orders, in rupees. 0 means every order ships free.
+    shippingFee: {
+      type: Number,
+      default: 99,
+      min: [0, 'Shipping fee cannot be negative'],
+    },
+    // Orders with an items total above this ship free. null = never free.
+    freeShippingAbove: {
+      type: Number,
+      default: 999,
+      min: [1, 'Free shipping amount must be at least 1'],
+    },
     // When false, Cash on Delivery is hidden at checkout and rejected
     // server-side — customers can only pay online. Default true preserves
     // existing behavior.

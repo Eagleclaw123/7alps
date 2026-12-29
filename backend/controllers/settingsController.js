@@ -18,6 +18,8 @@ exports.getPublicSettings = catchAsync(async (req, res, next) => {
       serviceableStatesEnabled: settings.serviceableStatesEnabled,
       serviceableStates: settings.serviceableStates,
       codEnabled: settings.codEnabled,
+      shippingFee: settings.shippingFee,
+      freeShippingAbove: settings.freeShippingAbove,
     },
   });
 });
@@ -34,13 +36,22 @@ exports.getSettings = catchAsync(async (req, res, next) => {
 // serviceable-states form (separate admin UI sections) can each save without
 // clobbering the other's value.
 exports.updateSettings = catchAsync(async (req, res, next) => {
-  const { expectedDeliveryDays, serviceableStatesEnabled, serviceableStates, codEnabled } = req.body;
+  const {
+    expectedDeliveryDays,
+    serviceableStatesEnabled,
+    serviceableStates,
+    codEnabled,
+    shippingFee,
+    freeShippingAbove,
+  } = req.body;
 
   if (
     expectedDeliveryDays === undefined &&
     serviceableStatesEnabled === undefined &&
     serviceableStates === undefined &&
-    codEnabled === undefined
+    codEnabled === undefined &&
+    shippingFee === undefined &&
+    freeShippingAbove === undefined
   ) {
     return next(new AppError('Please provide at least one setting to update', 400));
   }
@@ -77,6 +88,21 @@ exports.updateSettings = catchAsync(async (req, res, next) => {
       return next(new AppError('codEnabled must be a boolean', 400));
     }
     settings.codEnabled = codEnabled;
+  }
+
+  if (shippingFee !== undefined) {
+    if (!Number.isInteger(shippingFee) || shippingFee < 0) {
+      return next(new AppError('Shipping fee must be a whole number of 0 or more', 400));
+    }
+    settings.shippingFee = shippingFee;
+  }
+
+  // null turns free shipping off.
+  if (freeShippingAbove !== undefined) {
+    if (freeShippingAbove !== null && (!Number.isInteger(freeShippingAbove) || freeShippingAbove < 1)) {
+      return next(new AppError('Free shipping amount must be a whole number of at least 1', 400));
+    }
+    settings.freeShippingAbove = freeShippingAbove;
   }
 
   await settings.save();

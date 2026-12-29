@@ -497,7 +497,8 @@ never out of sync with catalog changes.
 }
 ```
 
-Free shipping over ₹999 subtotal.
+Shipping comes from the admin settings `shippingFee` (default 99) and `freeShippingAbove`
+(default 999; `null` = never free), editable via `PATCH /admin/settings`.
 
 ---
 

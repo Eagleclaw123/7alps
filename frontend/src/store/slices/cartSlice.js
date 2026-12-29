@@ -299,12 +299,4 @@ export const selectSubtotal = (state) =>
     0,
   );
 
-export const selectShipping = (state) => {
-  const subtotal = selectSubtotal(state);
-  return state.cart.items.length && subtotal <= 999 ? 99 : 0;
-};
-
-export const selectTotal = (state) =>
-  selectSubtotal(state) + selectShipping(state);
-
 export default cartSlice.reducer;
